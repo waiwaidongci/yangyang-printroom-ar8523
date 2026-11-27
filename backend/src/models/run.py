@@ -16,3 +16,4 @@ class Run(Base):
     settings: Mapped[dict] = mapped_column(JSON)
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text)
+    dataset_revision: Mapped[int | None] = mapped_column(nullable=True)

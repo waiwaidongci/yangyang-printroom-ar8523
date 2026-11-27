@@ -12,3 +12,4 @@ class Dataset(Base):
     checksum: Mapped[str] = mapped_column(String(64))
     rows: Mapped[list] = mapped_column(JSON)
     created_by: Mapped[int] = mapped_column(ForeignKey('accounts.id'))
+    revision: Mapped[int] = mapped_column(default=1)

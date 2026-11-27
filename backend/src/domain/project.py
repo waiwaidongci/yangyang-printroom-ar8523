@@ -3,18 +3,39 @@
 from collections import Counter
 from datetime import date
 
-from .evaluation import forecast_future, rolling_backtest
+from .evaluation import forecast_future, rebuild_training_pairs, rolling_backtest
 from .fixtures import demo_rows
 from .inputs import missing_ranges, normalize_rows, readings_by_day
+from .corrections import (
+    affected_sample_days,
+    apply_operations,
+    ledger_checksum,
+    operation_dates,
+    slip_fingerprint,
+    validate_operations,
+)
 from .model import fit_difference_ar, minimum_pairs, training_pairs
 from .reporting import backtest_report, forecast_report, gaps_report, iso_day, model_report
 from .spec import SPEC, normalize_settings
 
 
-__all__ = ["SPEC", "demo_rows", "normalize_rows", "analyze"]
+__all__ = [
+    "SPEC",
+    "demo_rows",
+    "normalize_rows",
+    "analyze",
+    "analyze_incremental",
+    "affected_sample_days",
+    "apply_operations",
+    "ledger_checksum",
+    "operation_dates",
+    "slip_fingerprint",
+    "validate_operations",
+    "rebuild_training_pairs",
+]
 
 
-def analyze(rows: list[dict], settings: dict) -> dict:
+def analyze(rows: list[dict], settings: dict, pairs=None) -> dict:
     configuration = normalize_settings(settings)
     order = configuration["lag_order"]
     horizon = configuration["forecast_days"]
@@ -24,7 +45,8 @@ def analyze(rows: list[dict], settings: dict) -> dict:
     if last + horizon > date.max.toordinal():
         raise ValueError("最新晨检日期太接近可表示的日期上限，请缩短预报天数或核对台账日期。")
 
-    pairs = training_pairs(readings, order)
+    if pairs is None:
+        pairs = training_pairs(readings, order)
     minimum = minimum_pairs(order)
     if len(pairs) < minimum:
         raise ValueError(
@@ -84,3 +106,19 @@ def analyze(rows: list[dict], settings: dict) -> dict:
         ],
         "warnings": warnings,
     }
+
+
+def analyze_incremental(base_rows: list[dict], corrected_rows: list[dict], settings: dict) -> dict:
+    """只重建受影响的训练样本，再走与整本台账重训相同的拟合和回测。
+
+    未受影响样本从旧台账的样本集中原样复用；重建后的样本集与直接对新版
+    台账全量计算的样本内容一致，因此结果与 :func:`analyze` 完全相同。
+    """
+    configuration = normalize_settings(settings)
+    order = configuration["lag_order"]
+    base_rows = normalize_rows(base_rows)
+    corrected_rows = normalize_rows(corrected_rows)
+    base_pairs = training_pairs(readings_by_day(base_rows), order)
+    affected = set(affected_sample_days(base_rows, corrected_rows, order))
+    rebuilt_pairs = rebuild_training_pairs(base_pairs, readings_by_day(corrected_rows), order, affected)
+    return analyze(corrected_rows, settings, pairs=rebuilt_pairs)

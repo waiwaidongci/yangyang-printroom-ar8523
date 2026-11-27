@@ -1,15 +1,14 @@
-import hashlib
-import json
-
 from sqlalchemy import select
 
+from src.domain.corrections import ledger_checksum
 from src.domain.project import normalize_rows, SPEC
 from src.models.dataset import Dataset
 from src.utils.csv_files import read_rows
 
 
 def overview(dataset):
-    return {'id': dataset.id, 'name': dataset.name, 'checksum': dataset.checksum, 'count': len(dataset.rows)}
+    return {'id': dataset.id, 'name': dataset.name, 'checksum': dataset.checksum,
+            'count': len(dataset.rows), 'revision': getattr(dataset, 'revision', 1)}
 
 
 def list_datasets(session):
@@ -25,8 +24,8 @@ def get_dataset(session, dataset_id):
 
 def add_dataset(session, name, rows, owner):
     normalized = normalize_rows(rows)
-    encoded = json.dumps(normalized, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
-    dataset = Dataset(name=name, rows=normalized, checksum=hashlib.sha256(encoded).hexdigest(), created_by=owner)
+    dataset = Dataset(name=name, rows=normalized, checksum=ledger_checksum(normalized),
+                      created_by=owner, revision=1)
     session.add(dataset)
     session.flush()
     return dataset

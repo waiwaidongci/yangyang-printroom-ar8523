@@ -14,7 +14,9 @@ from src.utils.time import utc_stamp
 
 def run_info(run, review):
     fields = ('id', 'label', 'dataset_id', 'created_at', 'status', 'settings')
-    return {**{key: getattr(run, key) for key in fields}, 'decision': review.decision if review else None}
+    info = {**{key: getattr(run, key) for key in fields}, 'decision': review.decision if review else None}
+    info['dataset_revision'] = getattr(run, 'dataset_revision', None)
+    return info
 
 
 def list_runs(session, actor):
@@ -48,7 +50,8 @@ def validate_settings(settings):
 
 
 def create_run(session, payload, actor):
-    rows = get_dataset(session, payload.dataset_id).rows
+    dataset = get_dataset(session, payload.dataset_id)
+    rows = dataset.rows
     actor_id = actor.id
     settings = validate_settings(payload.settings)
     created_at = utc_stamp()
@@ -56,7 +59,8 @@ def create_run(session, payload, actor):
     result, error = calculate(rows, settings)
     run = Run(label=payload.label, dataset_id=payload.dataset_id, created_by=actor_id,
               created_at=created_at, settings=settings, result=result, error=error,
-              status=RunStatus.FAILED if error is not None else RunStatus.COMPLETED)
+              status=RunStatus.FAILED if error is not None else RunStatus.COMPLETED,
+              dataset_revision=getattr(dataset, 'revision', 1) if error is None else None)
     session.add(run)
     session.commit()
     return run_info(run, None)

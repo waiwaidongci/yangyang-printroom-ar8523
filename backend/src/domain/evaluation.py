@@ -11,6 +11,7 @@ from .model import (
     minimum_pairs,
     predict_level,
     trailing_differences,
+    training_pairs,
 )
 
 
@@ -71,3 +72,20 @@ def forecast_future(
         anchor = prediction.humidity
         lags = (prediction.applied_change, *lags[:-1])
     return report
+
+
+def rebuild_training_pairs(
+    base_pairs: list[TrainingPair],
+    corrected_readings: dict[int, float],
+    order: int,
+    affected_days: set[int],
+) -> list[TrainingPair]:
+    """只重建受影响目标日的训练样本，其余样本对象原样复用。
+
+    重建后的样本集合与对新版台账直接调用 :func:`training_pairs` 的结果
+    内容一致，因此后续拟合与滚动回测等价于整本台账重训。
+    """
+    full_pairs = training_pairs(corrected_readings, order)
+    rebuilt = {pair.day: pair for pair in full_pairs if pair.day in affected_days}
+    reused = [pair for pair in base_pairs if pair.day not in affected_days]
+    return sorted([*reused, *rebuilt.values()], key=lambda pair: pair.day)

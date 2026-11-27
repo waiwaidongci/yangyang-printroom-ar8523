@@ -13,3 +13,4 @@ class DatasetInfo(BaseModel):
     name: str
     checksum: str
     count: int
+    revision: int = 1
